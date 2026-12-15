@@ -7,14 +7,16 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
+import stat
 import sys
 import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Iterable, Callable, Sequence
 
 
 MAX_JSONL_LINE_BYTES = 2 * 1024 * 1024
@@ -732,12 +734,27 @@ def defang_url_schemes(value: str) -> str:
     )
 
 
-def write_output(content: str, output: Path | None) -> None:
+def _write_report(path: Path, content: str, inputs: Iterable[Path]) -> None:
+    """Check the opened destination before truncation, including hard-link aliases."""
+    protected = [source.stat() for source in inputs]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(
+        path, "w", encoding="utf-8", newline="\n",
+        opener=lambda name, flags: os.open(name, flags & ~os.O_TRUNC),
+    ) as stream:
+        info = os.fstat(stream.fileno())
+        if any(os.path.samestat(info, source) for source in protected):
+            raise ValueError("report must not overwrite an input file")
+        if stat.S_ISREG(info.st_mode):
+            stream.truncate(0)
+        stream.write(content)
+
+
+def write_output(content: str, output: Path | None, *, inputs: Iterable[Path] = ()) -> None:
     if output is None:
         print(content)
         return
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(content.rstrip() + "\n", encoding="utf-8", newline="\n")
+    _write_report(output, content.rstrip() + "\n", inputs)
     print(f"Report written: {output}")
 
 
@@ -800,7 +817,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             content = json.dumps(investigation.to_dict(redact=args.redact), indent=2)
         else:
             content = markdown_report(investigation, redact=args.redact)
-        write_output(content, output_path)
+        write_output(content, output_path, inputs=(input_path,))
     except (OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
