@@ -30,6 +30,15 @@ class OutputSafetyTests(unittest.TestCase):
     def assert_preserved(self):
         self.assertEqual([path.read_bytes() for path in self.sources], self.original)
 
+    def test_path_resolution_failures_return_usage_error(self):
+        dest = self.root / "report.txt"
+        with patch.object(Path, "expanduser", side_effect=RuntimeError("unknown home")):
+            self.assertEqual(self.invoke(dest), 2)
+        with patch.object(Path, "resolve", side_effect=OSError("path unavailable")):
+            self.assertEqual(self.invoke(dest), 2)
+        self.assertFalse(dest.exists())
+        self.assert_preserved()
+
     def test_direct_and_parent_aliases(self):
         for source in self.sources:
             nested = source.parent / "nested"

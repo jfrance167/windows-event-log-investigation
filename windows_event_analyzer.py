@@ -795,14 +795,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    project_root = Path(__file__).resolve().parent
-    if args.command == "analyze":
-        input_path = Path(args.input).expanduser().resolve()
-        source_label = str(input_path)
-    else:
-        input_path = project_root / "samples" / "lab_events.jsonl"
-        source_label = "samples/lab_events.jsonl"
-    output_path = Path(args.output).expanduser().resolve() if args.output else None
+    try:
+        project_root = Path(__file__).resolve().parent
+        if args.command == "analyze":
+            input_path = Path(args.input).expanduser().resolve()
+            source_label = str(input_path)
+        else:
+            input_path = project_root / "samples" / "lab_events.jsonl"
+            source_label = "samples/lab_events.jsonl"
+        output_path = Path(args.output).expanduser().resolve() if args.output else None
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     try:
         if output_path is not None and output_path == input_path:
             raise ValueError("output path must not overwrite the input event file")
