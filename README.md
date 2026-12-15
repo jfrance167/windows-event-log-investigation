@@ -127,6 +127,8 @@ anonymization guarantee.
 
 ## Analyzer options
 
+Use a separate report file. The analyzer rejects aliases of the event file, including hard links, with status 2.
+
 ```powershell
 python windows_event_analyzer.py analyze events.jsonl `
   --failure-threshold 5 `
